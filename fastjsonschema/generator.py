@@ -453,9 +453,18 @@ def repr_number(value):
 
     A ``Decimal`` stays a ``Decimal``. Written as a float literal it would be
     rounded, and ``Decimal('0.1')`` would then be smaller than the float ``0.1``.
+
+    A non-finite float is written as a ``float(...)`` call, as in
+    ``repr_default``: ``str(float('inf'))`` is ``'inf'``, which is not a name
+    available in the generated code, so a bound of infinity (which
+    ``json.loads`` produces for the ``Infinity`` literal, and which a
+    ``Decimal('Infinity')`` bound already handles) raised ``NameError``
+    when the validator ran.
     """
     if isinstance(value, Decimal):
         return repr(value)
+    if isinstance(value, float) and (value != value or value in (float('inf'), float('-inf'))):
+        return "float({!r})".format(str(value))
     return str(value)
 
 

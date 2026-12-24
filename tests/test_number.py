@@ -284,6 +284,44 @@ def test_numeric_range_rejects_nan(schema_version, keywords, rule):
     assert exc.value.rule == rule
 
 
+@pytest.mark.parametrize('schema_version, keywords, value, valid', (
+    # json.loads accepts Infinity/-Infinity/NaN literals by default, and a
+    # Decimal('Infinity') bound already works; a float bound must not be
+    # written into the generated code as the bare name inf/nan.
+    ('http://json-schema.org/draft-04/schema', {'minimum': float('inf')}, 5, False),
+    ('http://json-schema.org/draft-04/schema', {'minimum': float('inf')}, float('inf'), True),
+    ('http://json-schema.org/draft-04/schema', {'minimum': float('-inf')}, 5, True),
+    ('http://json-schema.org/draft-04/schema', {'maximum': float('inf')}, 5, True),
+    ('http://json-schema.org/draft-04/schema', {'maximum': float('-inf')}, 5, False),
+    ('http://json-schema.org/draft-04/schema', {'maximum': float('-inf')}, float('-inf'), True),
+    ('http://json-schema.org/draft-04/schema', {'minimum': float('nan')}, 5, False),
+    ('http://json-schema.org/draft-04/schema', {'maximum': float('nan')}, 5, False),
+    ('http://json-schema.org/draft-07/schema', {'exclusiveMinimum': float('-inf')}, 5, True),
+    ('http://json-schema.org/draft-07/schema', {'exclusiveMinimum': float('inf')}, float('inf'), False),
+    ('http://json-schema.org/draft-07/schema', {'exclusiveMaximum': float('inf')}, 5, True),
+    ('http://json-schema.org/draft-07/schema', {'exclusiveMaximum': float('-inf')}, float('-inf'), False),
+    ('http://json-schema.org/draft-07/schema', {'exclusiveMinimum': float('nan')}, 5, False),
+    ('http://json-schema.org/draft-07/schema', {'exclusiveMaximum': float('nan')}, 5, False),
+))
+def test_non_finite_float_bounds(schema_version, keywords, value, valid):
+    validator = compile({'$schema': schema_version, 'type': 'number', **keywords})
+    if valid:
+        assert validator(value) == value
+    else:
+        with pytest.raises(JsonSchemaValueException):
+            validator(value)
+    # The generated code must also stand on its own.
+    code = compile_to_code({'$schema': schema_version, 'type': 'number', **keywords})
+    namespace = {}
+    exec(code, namespace)
+    validate = namespace['validate']
+    if valid:
+        assert validate(value) == value
+    else:
+        with pytest.raises(JsonSchemaValueException):
+            validate(value)
+
+
 @pytest.mark.parametrize('value', (
     1.0,
     0.1,
